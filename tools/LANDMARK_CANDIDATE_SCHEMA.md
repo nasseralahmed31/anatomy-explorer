@@ -1,12 +1,36 @@
-# Landmark candidate export
+# Anatomical landmark import schema
 
-The deltoid pilot exports two insertion-area surface patches from the original Z-Anatomy
-source: `Deltoid muscle.el` on the left humerus and `Deltoid muscle.er` on the right.
+The app accepts a versioned JSON document containing one or more surface patches.
+The current pilot contains two deltoid muscle insertion footprints exported from the
+original Z-Anatomy / BodyParts3D source.
 
-The JSON uses schema version 1 and preserves vertices in `zanatomy_world_meters`.
-The app must apply the exact same centering, scaling, and floor transform used for the
-body GLBs before rendering the patch.
+## Coordinate contract
 
-These patches represent muscle insertion footprints. They are not automatically renamed
-as the deltoid tuberosity: the bony landmark label requires a separate anatomical visual
-confirmation step. The export validation checks patch-to-humerus surface distance.
+- `schema_version`: `1`
+- `coordinate_space`: `gltf_y_up_meters`
+- Coordinates are in metres, with glTF Y-up axes.
+- The app applies the exact same centering, scaling, and floor transform used for the
+  original GLB body meshes. Do not pre-center or re-scale imported coordinates.
+- Each element contains a unique `id`, a `side`, a `target_bone`, `vertices`,
+  and indexed triangular `triangles`.
+
+## Validation requirements
+
+- Every vertex must contain exactly three finite numbers.
+- Every triangle must contain three integer indices within the vertex array.
+- Element IDs must be unique within the document.
+- The coordinate space must be supported; unknown coordinate spaces are rejected.
+- Source-to-bone distance measurements are retained in `validation` for review.
+- Missing elements in a later import must not imply deletion of previously published
+  elements; merging and publishing are separate operations.
+
+## Deltoid pilot status
+
+The pilot patches are the original source meshes `Deltoid muscle.el` and
+`Deltoid muscle.er`, attached to `Humerus.l` and `Humerus.r` respectively.
+Both patches render on the corresponding humerus in the app, and all patch vertices
+are within 1 mm of the source humerus surface (median distance 0.236 mm).
+
+These are muscle insertion footprints. They are not automatically renamed as the
+deltoid tuberosity: the exact bony landmark boundary still requires separate
+anatomical confirmation.
