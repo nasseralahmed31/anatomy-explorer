@@ -28,8 +28,10 @@ original Z-Anatomy / BodyParts3D source.
 
 The pilot patches are the original source meshes `Deltoid muscle.el` and
 `Deltoid muscle.er`, attached to `Humerus.l` and `Humerus.r` respectively.
-Both patches render on the corresponding humerus in the app, and all patch vertices
-are within 1 mm of the source humerus surface (median distance 0.236 mm).
+All patch vertices are within 1 mm of the corresponding source humerus surface
+(median distance 0.236 mm). This geometric check validates proximity to the bone,
+not the anatomical correctness of the insertion boundary. The runtime overlay is
+implemented, but visual placement has not yet been accepted as anatomically exact.
 
 These are muscle insertion footprints. They are not automatically renamed as the
 deltoid tuberosity: the exact bony landmark boundary still requires separate
