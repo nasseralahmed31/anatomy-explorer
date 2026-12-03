@@ -108,6 +108,7 @@ jobs:
         with:
           name: landmark-visual-check
           path: |
-            landmark-visual-check.png
+            landmark-closeup-1.png
+            landmark-closeup-2.png
             landmark-visual-check.txt
             /tmp/anatomy-preview.log
