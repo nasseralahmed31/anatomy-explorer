@@ -1,0 +1,62 @@
+name: Inspect Z-Anatomy landmarks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout prototype branch
+        uses: actions/checkout@v4
+        with:
+          ref: landmarks-prototype
+
+      - name: Install Blender and unzip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender unzip
+          blender --version
+
+      - name: Download original Z-Anatomy source
+        run: |
+          mkdir -p /tmp/zanatomy-source /workspace
+          curl -L --fail --retry 3 \
+            https://raw.githubusercontent.com/Z-Anatomy/Models-of-human-anatomy/master/Z-Anatomy.zip \
+            -o /tmp/Z-Anatomy.zip
+          unzip -q /tmp/Z-Anatomy.zip -d /tmp/zanatomy-source
+          BLEND_FILE="$(find /tmp/zanatomy-source -type f -name 'Startup.blend' -print -quit)"
+          if [ -z "$BLEND_FILE" ]; then
+            echo "Startup.blend was not found in the source archive."
+            find /tmp/zanatomy-source -maxdepth 3 -type f | head -50
+            exit 1
+          fi
+          echo "BLEND_FILE=$BLEND_FILE" >> "$GITHUB_ENV"
+          echo "Found source: $BLEND_FILE"
+
+      - name: Inspect anatomical landmark objects
+        run: |
+          blender -b --factory-startup "$BLEND_FILE" \
+            --python "$GITHUB_WORKSPACE/tools/inspect_landmarks.py"
+          test -s /workspace/landmarks-inspection.json
+          python3 - <<'PY'
+          import json
+          p = "/workspace/landmarks-inspection.json"
+          data = json.load(open(p, encoding="utf-8"))
+          print("Objects in source:", data["object_count"])
+          print("Matching objects:", data["matched_count"])
+          for item in data["matches"]:
+              print("-", item["name"], "|", item["type"], "|", item["collections"])
+          PY
+
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: zanatomy-landmarks-inspection
+          path: /workspace/landmarks-inspection.json
+          if-no-files-found: error
+          retention-days: 14
