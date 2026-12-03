@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - landmarks-prototype
+    paths:
+      - 'tools/inspect_landmarks.py'
+      - 'tools/export_deltoid_insertion_candidate.py'
+      - 'tools/export_muscle_attachment_candidates.py'
+      - 'tools/merge_landmark_files.py'
   workflow_dispatch:
 
 permissions:
