@@ -27,8 +27,49 @@ jobs:
       - run: npm ci
       - name: Validate published landmark data
         run: |
-          test -s public/data/landmarks.json
-          node -e "const d=require('./public/data/deltoid-insertion-candidate.json'); if(d.schema_version!==1 || !Array.isArray(d.elements) || !d.elements.length || d.element_count!==d.elements.length) process.exit(1); console.log('Validated '+d.elements.length+' anatomical landmark elements')"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+
+          const file = 'public/data/landmarks.json';
+          if (!fs.existsSync(file)) throw new Error(`Missing ${file}`);
+          const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (d.schema_version !== 1) throw new Error('Unsupported schema_version');
+          if (d.coordinate_space !== 'gltf_y_up_meters') throw new Error('Unsupported document coordinate_space');
+          if (!Array.isArray(d.elements)) throw new Error('elements must be an array');
+          if (d.element_count !== d.elements.length) throw new Error('element_count does not match elements.length');
+          if (d.elements.length !== 664) throw new Error(`Expected the preserved 664 published elements; found ${d.elements.length}`);
+
+          const ids = new Set();
+          let vertexCount = 0;
+          let triangleCount = 0;
+          for (const [i, e] of d.elements.entries()) {
+            const where = `elements[${i}]`;
+            if (!e || typeof e !== 'object') throw new Error(`${where} must be an object`);
+            if (typeof e.id !== 'string' || !e.id.trim()) throw new Error(`${where}.id is missing`);
+            if (ids.has(e.id)) throw new Error(`Duplicate element id: ${e.id}`);
+            ids.add(e.id);
+            if (e.coordinate_space !== d.coordinate_space) throw new Error(`${e.id}: coordinate_space mismatch`);
+            if (!Array.isArray(e.vertices) || e.vertices.length < 3) throw new Error(`${e.id}: vertices must contain at least 3 points`);
+            if (!Array.isArray(e.triangles) || e.triangles.length < 1) throw new Error(`${e.id}: triangles must be a non-empty array`);
+            for (const [vi, v] of e.vertices.entries()) {
+              if (!Array.isArray(v) || v.length !== 3 || !v.every(n => typeof n === 'number' && Number.isFinite(n))) {
+                throw new Error(`${e.id}: invalid vertex at index ${vi}`);
+              }
+            }
+            for (const [ti, t] of e.triangles.entries()) {
+              if (!Array.isArray(t) || t.length !== 3 || !t.every(n => Number.isInteger(n) && n >= 0 && n < e.vertices.length)) {
+                throw new Error(`${e.id}: invalid triangle at index ${ti}`);
+              }
+            }
+            if (e.validation) {
+              if (e.validation.vertex_count !== e.vertices.length) throw new Error(`${e.id}: validation.vertex_count mismatch`);
+              if (e.validation.triangle_count !== e.triangles.length) throw new Error(`${e.id}: validation.triangle_count mismatch`);
+            }
+            vertexCount += e.vertices.length;
+            triangleCount += e.triangles.length;
+          }
+          console.log(`Validated ${d.elements.length} landmark elements, ${vertexCount} vertices, ${triangleCount} triangles; unique IDs and all coordinates/indices are valid.`);
+          NODE
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
