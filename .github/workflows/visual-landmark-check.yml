@@ -49,22 +49,56 @@ jobs:
             await page.goto('http://127.0.0.1:4173/anatomy-explorer/', { waitUntil: 'domcontentloaded', timeout: 60000 });
             await page.waitForTimeout(45000);
             const fs = require('fs');
-            fs.writeFileSync('landmark-visual-check.txt', JSON.stringify({
-              url: page.url(),
-              errors,
-              note: 'Captured diagnostics before screenshot attempt'
-            }, null, 2));
+            const state = await page.evaluate(() => {
+              const app = window.anatomy;
+              if (!app?.body) return { loaded: false, loading: document.querySelector('#loading')?.textContent ?? 'missing' };
+              for (const id of ['skin', 'muscles', 'arteries', 'veins', 'nerves', 'organs']) {
+                app.setLayer(id, { visible: false, opacity: 0 });
+              }
+              app.setLayer('skeleton', { visible: true, opacity: 1 });
+              app.setLandmarksVisible(true);
+              return {
+                loaded: true,
+                parts: app.body.parts.size,
+                meshes: app.body.landmarks.children.map((mesh) => {
+                  mesh.geometry.computeBoundingBox();
+                  const b = mesh.geometry.boundingBox;
+                  const n = mesh.geometry.attributes.normal;
+                  let nx = 0, ny = 0, nz = 0;
+                  for (let i = 0; i < n.count; i++) {
+                    nx += n.getX(i); ny += n.getY(i); nz += n.getZ(i);
+                  }
+                  const len = Math.hypot(nx, ny, nz) || 1;
+                  return {
+                    id: mesh.name,
+                    center: [(b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2],
+                    normal: [nx / len, ny / len, nz / len],
+                    vertices: mesh.geometry.attributes.position.count
+                  };
+                })
+              };
+            });
+            fs.writeFileSync('landmark-visual-check.txt', JSON.stringify({ state, errors }, null, 2));
             const cdp = await page.context().newCDPSession(page);
-            const capture = cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-            const shot = await Promise.race([
-              capture,
-              new Promise(resolve => setTimeout(() => resolve(null), 20000))
-            ]);
-            if (shot?.data) {
-              fs.writeFileSync('landmark-visual-check.png', Buffer.from(shot.data, 'base64'));
-              fs.appendFileSync('landmark-visual-check.txt', '\\nScreenshot captured successfully.');
-            } else {
-              fs.appendFileSync('landmark-visual-check.txt', '\\nScreenshot capture timed out; browser main/render thread may be stalled.');
+            for (const [i, mesh] of (state.meshes ?? []).entries()) {
+              await page.evaluate(({ center, normal }) => {
+                const app = window.anatomy;
+                const [x, y, z] = center, [nx, ny, nz] = normal;
+                app.view.controls.target.set(x, y, z);
+                app.view.camera.position.set(x + nx * 0.38, y + ny * 0.38, z + nz * 0.38);
+                app.view.controls.update();
+                app.view.invalidate();
+              }, mesh);
+              await page.waitForTimeout(1200);
+              const shot = await Promise.race([
+                cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }),
+                new Promise(resolve => setTimeout(() => resolve(null), 20000))
+              ]);
+              if (shot?.data) {
+                fs.writeFileSync(`landmark-closeup-${i + 1}.png`, Buffer.from(shot.data, 'base64'));
+              } else {
+                fs.appendFileSync('landmark-visual-check.txt', `\\nScreenshot ${i + 1} timed out.`);
+              }
             }
             await browser.close();
           })().catch(e => { console.error(e); process.exit(1); });
