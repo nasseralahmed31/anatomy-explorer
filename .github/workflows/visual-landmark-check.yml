@@ -47,7 +47,7 @@ jobs:
             page.on('console', m => { if (m.type() === 'error') errors.push('CONSOLE: ' + m.text()); });
             page.on('requestfailed', r => errors.push('REQUEST: ' + r.url() + ' ' + r.failure()?.errorText));
             await page.goto('http://127.0.0.1:4173/anatomy-explorer/', { waitUntil: 'domcontentloaded', timeout: 60000 });
-            await page.waitForFunction(() => window.anatomy?.body?.landmarks?.children?.length === 2, { timeout: 120000 }).catch(async () => { throw new Error('Anatomy model or the two landmark meshes did not load. ' + (await page.locator('#loading').textContent().catch(() => 'No loading status'))); });
+            await page.waitForFunction(() => window.anatomy?.body?.landmarks?.children?.length === 664, { timeout: 120000 }).catch(async () => { throw new Error('Anatomy model or all 664 published landmark meshes did not load. ' + (await page.locator('#loading').textContent().catch(() => 'No loading status'))); });
             await page.waitForTimeout(3000);
             const fs = require('fs');
             const state = await page.evaluate(() => {
@@ -59,7 +59,7 @@ jobs:
               app.body.groups.skeleton.visible = true;
               app.body.landmarks.visible = true;
               app.landmarksVisible = true;
-              return { loaded: true, parts: app.body.parts.size, landmarkMeshes: app.body.landmarks.children.length, landmarkNames: app.body.landmarks.children.map(m => m.name), canvas: [document.querySelector('#view').width, document.querySelector('#view').height] };
+              const meshes = app.body.landmarks.children;\n              const invalidMeshes = meshes.filter(m => !m.isMesh || !m.geometry?.getAttribute('position') || !m.geometry?.index).length;\n              if (meshes.length !== 664 || invalidMeshes !== 0) throw new Error('Expected 664 valid landmark meshes; got ' + meshes.length + ', invalid=' + invalidMeshes);\n              return { loaded: true, parts: app.body.parts.size, landmarkMeshes: meshes.length, invalidMeshes, landmarkNames: meshes.slice(0, 5).map(m => m.name), canvas: [document.querySelector('#view').width, document.querySelector('#view').height] };
             });
             fs.writeFileSync('landmark-visual-check.txt', JSON.stringify({ state, errors }, null, 2));
             const views = [
