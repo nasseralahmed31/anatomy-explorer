@@ -82,10 +82,10 @@ jobs:
       - name: Publish pilot data to app
         run: |
           mkdir -p public/data
-          cp output/deltoid-insertion-candidate.json public/data/deltoid-insertion-candidate.json
+          python3 tools/merge_landmark_files.py --output public/data/landmarks.json output/deltoid-insertion-candidate.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/data/deltoid-insertion-candidate.json
+          git add public/data/landmarks.json
           if git diff --cached --quiet; then
             echo "Pilot data is already up to date; no commit is needed."
           else
