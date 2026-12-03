@@ -60,7 +60,8 @@ jobs:
               app.body.landmarks.visible = true;
               app.landmarksVisible = true;
               const meshes = app.body.landmarks.children;
-              const invalidMeshes = meshes.filter(m => !m.isMesh || !m.geometry?.getAttribute('position') || !m.geometry?.index).length;\n              if (meshes.length !== 664 || invalidMeshes !== 0) throw new Error('Expected 664 valid landmark meshes; got ' + meshes.length + ', invalid=' + invalidMeshes);\n              return { loaded: true, parts: app.body.parts.size, landmarkMeshes: meshes.length, invalidMeshes, landmarkNames: meshes.slice(0, 5).map(m => m.name), canvas: [document.querySelector('#view').width, document.querySelector('#view').height] };
+              const invalidMeshes = meshes.filter(m => !m.isMesh || !m.geometry?.getAttribute('position') || !m.geometry?.index).length;
+              if (meshes.length !== 664 || invalidMeshes !== 0) throw new Error('Expected 664 valid landmark meshes; got ' + meshes.length + ', invalid=' + invalidMeshes);\n              return { loaded: true, parts: app.body.parts.size, landmarkMeshes: meshes.length, invalidMeshes, landmarkNames: meshes.slice(0, 5).map(m => m.name), canvas: [document.querySelector('#view').width, document.querySelector('#view').height] };
             });
             fs.writeFileSync('landmark-visual-check.txt', JSON.stringify({ state, errors }, null, 2));
             const views = [
