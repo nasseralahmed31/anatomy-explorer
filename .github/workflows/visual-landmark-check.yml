@@ -84,7 +84,9 @@ jobs:
             for (const [i, mesh] of (state.meshes ?? []).entries()) {
               await page.evaluate(({ center, normal }) => {
                 const app = window.anatomy;
-                const [x, y, z] = center, [nx, ny, nz] = normal;
+                const [x, y, z] = center, [nx0, ny0, nz0] = normal;
+                const facing = nx0 * Math.sign(x || 1) < 0 ? -1 : 1;
+                const nx = nx0 * facing, ny = ny0 * facing, nz = nz0 * facing;
                 app.view.controls.target.set(x, y, z);
                 app.view.camera.position.set(x + nx * 0.38, y + ny * 0.38, z + nz * 0.38);
                 app.view.controls.update();
