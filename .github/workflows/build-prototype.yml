@@ -19,9 +19,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Validate published landmark data
+      - name: Validate published landmark data when present
         run: |
-          test -s public/data/landmarks.json
-          python3 tools/merge_landmark_files.py --output /tmp/landmarks-validated.json public/data/landmarks.json
-          node -e "const d=require('./public/data/landmarks.json'); if(d.schema_version!==1 || !Array.isArray(d.elements) || !d.elements.length || d.element_count!==d.elements.length) process.exit(1); console.log('Validated '+d.elements.length+' anatomical landmark elements')"
+          if [ -s public/data/landmarks.json ]; then
+            python3 tools/merge_landmark_files.py --output /tmp/landmarks-validated.json public/data/landmarks.json
+            node -e "const d=require('./public/data/landmarks.json'); if(d.schema_version!==1 || !Array.isArray(d.elements) || !d.elements.length || d.element_count!==d.elements.length) process.exit(1); console.log('Validated '+d.elements.length+' anatomical landmark elements')"
+          else
+            echo "No published landmark dataset yet; the inspection workflow will publish the first dataset."
+          fi
       - run: npm run build
