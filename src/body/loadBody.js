@@ -120,7 +120,7 @@ export async function loadBody(onProgress = () => {}) {
   landmarks.name = 'anatomical-landmarks';
   landmarks.visible = false;
   try {
-    const response = await fetch(`${import.meta.env.BASE_URL}data/deltoid-insertion-candidate.json`);
+    const response = await fetch(`${import.meta.env.BASE_URL}data/landmarks.json`);
     if (!response.ok) throw new Error(`Landmark data unavailable: HTTP ${response.status}`);
     const data = await response.json();
     if (data.schema_version !== 1 || !Array.isArray(data.elements)) throw new Error('Unsupported landmark data schema');
