@@ -27,7 +27,7 @@ jobs:
 
       - name: Download original Z-Anatomy source
         run: |
-          mkdir -p /tmp/zanatomy-source /workspace
+          mkdir -p /tmp/zanatomy-source "$GITHUB_WORKSPACE/output"
           curl -L --fail --retry 3 \
             https://raw.githubusercontent.com/Z-Anatomy/Models-of-human-anatomy/master/Z-Anatomy.zip \
             -o /tmp/Z-Anatomy.zip
@@ -45,10 +45,10 @@ jobs:
         run: |
           blender -b --factory-startup "$BLEND_FILE" \
             --python "$GITHUB_WORKSPACE/tools/inspect_landmarks.py"
-          test -s /workspace/landmarks-inspection.json
+          test -s "$GITHUB_WORKSPACE/output/landmarks-inspection.json"
           python3 - <<'PY'
-          import json
-          p = "/workspace/landmarks-inspection.json"
+          import json, os
+          p = os.path.join(os.environ["GITHUB_WORKSPACE"], "output", "landmarks-inspection.json")
           data = json.load(open(p, encoding="utf-8"))
           print("Objects in source:", data["object_count"])
           print("Matching objects:", data["matched_count"])
@@ -60,6 +60,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: zanatomy-landmarks-inspection
-          path: /workspace/landmarks-inspection.json
+          path: output/landmarks-inspection.json
           if-no-files-found: error
           retention-days: 14
