@@ -96,6 +96,24 @@ jobs:
             git push origin HEAD:landmarks-prototype
           fi
 
+      - name: Export all muscle origin and insertion patches for review
+        run: |
+          blender -b --factory-startup "$BLEND_FILE" \
+            --python "$GITHUB_WORKSPACE/tools/export_muscle_attachment_candidates.py"
+          test -s "$GITHUB_WORKSPACE/output/muscle-attachment-candidates.json"
+          test -s "$GITHUB_WORKSPACE/output/muscle-attachment-candidate-report.json"
+          python3 - <<'PY'
+          import json, os
+          base = os.path.join(os.environ["GITHUB_WORKSPACE"], "output")
+          data = json.load(open(os.path.join(base, "muscle-attachment-candidates.json"), encoding="utf-8"))
+          report = json.load(open(os.path.join(base, "muscle-attachment-candidate-report.json"), encoding="utf-8"))
+          assert data["element_count"] == len(data["elements"])
+          assert report["exported_candidate_count"] == data["element_count"]
+          assert all(e["validation"]["max_distance_to_target_mm"] <= 3.0 for e in data["elements"])
+          print("Exported", data["element_count"], "surface candidates from", report["source_object_count"], "source patches")
+          print("Rejected", report["rejected_count"], "patches:", report["rejection_reasons"])
+          PY
+
       - name: Upload inspection reports
         uses: actions/upload-artifact@v4
         with:
