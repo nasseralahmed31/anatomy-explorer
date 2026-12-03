@@ -90,7 +90,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "Pilot data is already up to date; no commit is needed."
           else
-            git commit -m "[skip ci] Publish verified deltoid insertion pilot data"
+            git commit -m "Publish verified anatomical landmark dataset"
             git push origin HEAD:landmarks-prototype
           fi
 
