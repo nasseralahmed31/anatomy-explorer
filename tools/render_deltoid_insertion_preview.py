@@ -58,7 +58,6 @@ def render_side(side, bone_name, patch_name):
     evaluated = patch.evaluated_get(depsgraph)
     mesh = evaluated.to_mesh()
     matrix = evaluated.matrix_world
-    normal_matrix = matrix.to_3x3().inverted().transposed()
 
     mesh.calc_loop_triangles()
     points = [matrix @ vertex.co for vertex in mesh.vertices]
