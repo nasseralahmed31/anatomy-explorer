@@ -1,5 +1,6 @@
 import bpy
 import json
+import os
 from pathlib import Path
 
 KEYWORDS = (
@@ -40,6 +41,7 @@ output = {
     "matches": results
 }
 
-out_path = Path("/workspace/landmarks-inspection.json")
+out_path = Path(os.environ["GITHUB_WORKSPACE"]) / "output" / "landmarks-inspection.json"
+out_path.parent.mkdir(parents=True, exist_ok=True)
 out_path.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
 print(f"Landmark inspection: {len(results)} matches -> {out_path}")
