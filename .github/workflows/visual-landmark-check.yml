@@ -1,0 +1,66 @@
+name: Visual landmark verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - landmarks-prototype
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/visual-landmark-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  visual-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Build and launch preview
+        run: |
+          npm run build
+          (npm run preview -- --host 127.0.0.1 > /tmp/anatomy-preview.log 2>&1 &)
+      - name: Capture anatomy model with landmark patches
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const { chromium } = require('playwright');
+          (async () => {
+            const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader'] });
+            const page = await browser.newPage({ viewport: { width: 1440, height: 1100 }, deviceScaleFactor: 1 });
+            const errors = [];
+            page.on('pageerror', e => errors.push('PAGE: ' + e.message));
+            page.on('console', m => { if (m.type() === 'error') errors.push('CONSOLE: ' + m.text()); });
+            page.on('requestfailed', r => errors.push('REQUEST: ' + r.url() + ' ' + r.failure()?.errorText));
+            await page.goto('http://127.0.0.1:4173/anatomy-explorer/', { waitUntil: 'networkidle', timeout: 120000 });
+            await page.waitForTimeout(30000);
+            const loading = await page.locator('#loading').innerText().catch(() => 'missing');
+            const body = await page.evaluate(() => ({ loaded: !!window.anatomy?.body, parts: window.anatomy?.body?.parts?.size ?? 0, landmarkMeshes: window.anatomy?.body?.landmarks?.children?.length ?? 0, base: import.meta?.env?.BASE_URL ?? null })).catch(() => ({}));
+            await page.locator('#landmarks-toggle').click();
+            await page.waitForTimeout(3000);
+            await page.screenshot({ path: 'landmark-visual-check.png', fullPage: false });
+            require('fs').writeFileSync('landmark-visual-check.txt', JSON.stringify({ loading, body, errors }, null, 2));
+            await browser.close();
+          })().catch(e => { console.error(e); process.exit(1); });
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: landmark-visual-check
+          path: |
+            landmark-visual-check.png
+            landmark-visual-check.txt
+            /tmp/anatomy-preview.log
