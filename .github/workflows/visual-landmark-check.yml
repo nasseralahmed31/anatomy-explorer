@@ -78,7 +78,7 @@ jobs:
                 await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
               }, v);
               const file = `landmark-closeup-${v.name}.png`;
-              await page.screenshot({ path: file, fullPage: false, animations: 'disabled' });
+              await page.locator('#view').screenshot({ path: file, timeout: 120000 });
               const png = PNG.sync.read(fs.readFileSync(file));
               let visiblePixels = 0;
               for (let i = 0; i < png.data.length; i += 4) {
