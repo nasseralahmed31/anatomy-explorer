@@ -33,7 +33,7 @@ const landmarkToggle = document.getElementById('landmarks-toggle');
 landmarkToggle.addEventListener('click', () => {
   const visible = !app.landmarksVisible;
   app.setLandmarksVisible(visible);
-  landmarkToggle.textContent = visible ? 'Hide deltoid insertion areas' : 'Show deltoid insertion areas';
+  landmarkToggle.textContent = visible ? 'Hide muscle attachment areas' : 'Show muscle attachment areas (662)';
   landmarkToggle.setAttribute('aria-pressed', String(visible));
 });
 
