@@ -72,6 +72,13 @@ jobs:
               print(item["id"], v)
           PY
 
+      - name: Render close-up insertion previews
+        run: |
+          blender -b --factory-startup "$BLEND_FILE" \
+            --python "$GITHUB_WORKSPACE/tools/render_deltoid_insertion_preview.py"
+          test -s "$GITHUB_WORKSPACE/output/deltoid-insertion-left.png"
+          test -s "$GITHUB_WORKSPACE/output/deltoid-insertion-right.png"
+
       - name: Publish pilot data to app
         run: |
           mkdir -p public/data
@@ -90,6 +97,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: zanatomy-landmarks-inspection
-          path: output/*.json
+          path: |\n            output/*.json\n            output/*.png
           if-no-files-found: error
           retention-days: 14
