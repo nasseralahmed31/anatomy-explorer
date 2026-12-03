@@ -2,50 +2,36 @@ import * as THREE from 'three';
 import { loadBody, LAYERS } from './body/loadBody.js';
 import { clipPlane, setCutShading } from './body/materials.js';
 
-// Highlights tint a part's instance colour toward these (amount = how far).
 const HIGHLIGHT = {
   selected: { color: new THREE.Color(0x4f9dff), amount: 0.6 },
   hover: { color: new THREE.Color(0xffffff), amount: 0.3 },
-  // Muscles worked by the selected exercise; the other muscles turn neutral so these stand out.
-  // (Workout heatmaps pass their own { color, amount } per muscle.)
   primary: { color: new THREE.Color(0xff3a12), amount: 0.85 },
   secondary: { color: new THREE.Color(0xffc53d), amount: 0.8 },
   neutral: { color: new THREE.Color(0xc4b8b4), amount: 0.82 },
 };
 
-/**
- * Cross-section planes: which coordinate they cut, and which side is kept by default
- * (+1 keeps larger values). Coronal keeps the back, sagittal the body's left, axial the part below.
- */
 const SLICE_AXES = { coronal: { dim: 'z', keep: -1 }, sagittal: { dim: 'x', keep: 1 }, axial: { dim: 'y', keep: -1 } };
-
-// How far each part moves in the exploded view, relative to its centre (sideways more than up/down),
-// plus an outward push per layer so outer layers peel away from inner ones.
 const EXPLODE_SPREAD = new THREE.Vector3(1.2, 0.3, 1.2);
 const EXPLODE_LAYER_PUSH = 0.045;
 const LAYER_DEPTH = Object.fromEntries(LAYERS.map((l) => [l.id, l.order - 1]));
 
-/**
- * Central state: current body, per-layer visibility/opacity, selection, hover,
- * isolation and temporary flashes. UI modules talk to each other only through
- * this object and its events.
- */
 export function createApp(view) {
   const listeners = {};
   const app = {
     view,
     body: null,
+    landmarksVisible: false,
     layers: Object.fromEntries(LAYERS.map((l) => [l.id, { visible: true, opacity: 1 }])),
     selectedKey: null,
     hoverKey: null,
     isolateKey: null,
-    flashes: new Map(), // key -> { color, until }
-    muscleTint: new Map(), // key -> 'primary' | 'secondary' | 'neutral' | { color, amount }
-    _tinted: new Map(), // key -> highlight currently applied to its instances
-    muscleHidden: new Set(), // keys hidden so a deep exercise target can be seen
-    _hidden: [], // [batch, instanceId] pairs currently hidden by isolation or an exercise
-    slice: { axis: null, pos: 0.5, flip: false }, // axis: null | 'coronal' | 'sagittal' | 'axial'
-    explode: 0, // 0 = assembled, 1 = fully exploded
+    flashes: new Map(),
+    muscleTint: new Map(),
+    _tinted: new Map(),
+    muscleHidden: new Set(),
+    _hidden: [],
+    slice: { axis: null, pos: 0.5, flip: false },
+    explode: 0,
     _shadowTimer: 0,
 
     on(evt, fn) { (listeners[evt] ??= []).push(fn); },
@@ -55,6 +41,7 @@ export function createApp(view) {
       const body = await loadBody(onProgress);
       if (app.body) app.body.dispose();
       app.body = body;
+      app.body.landmarks.visible = app.landmarksVisible;
       app._tinted.clear();
       app._hidden = [];
       app.body.bounds = new THREE.Box3();
@@ -74,6 +61,13 @@ export function createApp(view) {
 
     part: (key) => (key && app.body ? app.body.parts.get(key) ?? null : null),
 
+    setLandmarksVisible(visible) {
+      app.landmarksVisible = !!visible;
+      if (app.body?.landmarks) app.body.landmarks.visible = app.landmarksVisible;
+      view.invalidate();
+      app.emit('landmarks', app.landmarksVisible);
+    },
+
     setLayer(id, patch) {
       Object.assign(app.layers[id], patch);
       app.applyVisibility();
@@ -86,7 +80,6 @@ export function createApp(view) {
       app.emit('layers', app.layers);
     },
 
-    /** Opacity a layer is drawn with (0 = hidden), taking isolation into account. */
     layerOpacity(layer) {
       if (app.isolateKey) return app.part(app.isolateKey)?.layer === layer ? 1 : 0;
       const L = app.layers[layer];
@@ -97,21 +90,14 @@ export function createApp(view) {
       if (!app.body) return;
       const iso = app.part(app.isolateKey);
       const isoBatches = new Set(iso?.items.map((it) => it.batch));
-
-      // Per-instance visibility: isolation hides everything else in the isolated part's batches;
-      // otherwise an exercise may hide muscles covering its target. Restore, then hide again.
       for (const [b, i] of app._hidden) b.setVisibleAt(i, true);
       app._hidden = [];
-      const hide = (b, i) => {
-        b.setVisibleAt(i, false);
-        app._hidden.push([b, i]);
-      };
+      const hide = (b, i) => { b.setVisibleAt(i, false); app._hidden.push([b, i]); };
       if (iso) {
         for (const b of isoBatches) b.userData.keys.forEach((k, i) => k !== iso.key && hide(b, i));
       } else {
         for (const key of app.muscleHidden) for (const { batch, instanceId } of app.part(key)?.items ?? []) hide(batch, instanceId);
       }
-
       for (const b of app.body.batches) {
         const { layer, alpha, prepass } = b.userData;
         const o = (iso ? (isoBatches.has(b) ? 1 : 0) : app.layerOpacity(layer)) * alpha;
@@ -123,14 +109,12 @@ export function createApp(view) {
           mat.needsUpdate = true;
         }
         mat.opacity = o;
-        // The prepass draws the batch geometry unmoved, so it would mask exploded parts.
         prepass.visible = b.visible && transparent && !app.explode;
       }
       app.scheduleShadow();
       view.invalidate();
     },
 
-    /** Redrawing the shadow map is costly; wait until slider drags settle. */
     scheduleShadow() {
       clearTimeout(app._shadowTimer);
       app._shadowTimer = setTimeout(() => {
@@ -139,14 +123,13 @@ export function createApp(view) {
       }, 200);
     },
 
-    /** Cut the body with a plane: { axis, pos (0–1 across the body), flip (keep the other half) }. */
     setSlice(patch) {
       Object.assign(app.slice, patch);
       const { axis, pos, flip } = app.slice;
       const a = SLICE_AXES[axis];
       const on = !!(a && app.body);
       setCutShading(on);
-      view.renderer.localClippingEnabled = on; // clipping costs a few % of frame time, so only while slicing
+      view.renderer.localClippingEnabled = on;
       if (!a || !app.body) {
         clipPlane.set(new THREE.Vector3(0, 1, 0), 1e6);
       } else {
@@ -155,14 +138,13 @@ export function createApp(view) {
         const sign = flip ? -a.keep : a.keep;
         const normal = new THREE.Vector3();
         normal[a.dim] = sign;
-        clipPlane.set(normal, -sign * at); // keeps points where sign * (coordinate - at) > 0
+        clipPlane.set(normal, -sign * at);
       }
       app.scheduleShadow();
       view.invalidate();
       app.emit('slice', app.slice);
     },
 
-    /** Whether a world-space box lies entirely in the half removed by the slicer. */
     isSlicedAway(box) {
       if (!app.slice.axis) return false;
       const n = clipPlane.normal;
@@ -170,10 +152,8 @@ export function createApp(view) {
       return clipPlane.distanceToPoint(far) < 0;
     },
 
-    /** Point is in the half removed by the slicer (raycasts ignore clipping, so picking checks this). */
     isPointSlicedAway: (p) => !!app.slice.axis && clipPlane.distanceToPoint(p) < 0,
 
-    /** Pull every part away from the body's centre line by a fraction f (0–1). */
     setExplode(f) {
       app.explode = f;
       if (!app.body) return;
@@ -190,7 +170,6 @@ export function createApp(view) {
         m.makeTranslation(p.explodeDir.x * f, p.explodeDir.y * f, p.explodeDir.z * f);
         for (const { batch, instanceId } of p.items) batch.setMatrixAt(instanceId, m);
       }
-      // Culling uses the batch bounds, which must follow the moved instances.
       for (const b of app.body.batches) {
         b.computeBoundingBox();
         b.computeBoundingSphere();
@@ -199,14 +178,12 @@ export function createApp(view) {
       app.emit('explode', f);
     },
 
-    /** Whether a part can currently be hovered or clicked. */
     isPickablePart(part) {
       if (!part) return false;
       if (app.isolateKey) return part.key === app.isolateKey;
       return app.layerOpacity(part.layer) >= 0.15 && !app.isSlicedAway(app.partBox(part.key));
     },
 
-    /** Batches worth raycasting against right now. */
     pickableBatches() {
       if (!app.body) return [];
       if (app.isolateKey) return app.part(app.isolateKey)?.items.map((it) => it.batch) ?? [];
@@ -231,7 +208,6 @@ export function createApp(view) {
       app.emit('isolate', key);
     },
 
-    /** Make sure a part can be seen: switch its layer on and leave isolation. */
     reveal(key) {
       const p = app.part(key);
       if (!p) return;
@@ -240,7 +216,6 @@ export function createApp(view) {
       if (!L.visible || L.opacity < 0.25) app.setLayer(p.layer, { visible: true, opacity: Math.max(L.opacity, 1) });
     },
 
-    /** World-space bounds of a part as currently drawn. */
     partBox(key) {
       const p = app.part(key);
       if (!p) return new THREE.Box3();
@@ -253,11 +228,6 @@ export function createApp(view) {
       view.focusBox(app.partBox(key));
     },
 
-    /**
-     * Tint muscles for an exercise or workout: Map key → a HIGHLIGHT role name or a { color, amount }
-     * object, or null to clear. Muscles not in the map turn neutral so the tinted ones stand out.
-     * `hidden` lists muscles to hide because they cover a deep target.
-     */
     setMuscleTint(map, hidden = []) {
       app.muscleHidden = new Set(map?.size ? hidden : []);
       app.applyVisibility();
@@ -286,7 +256,6 @@ export function createApp(view) {
       for (const [key, f] of app.flashes) {
         if (f.until > now) want.set(key, { color: f.color, amount: 0.45 + 0.3 * Math.sin(now / 90) });
       }
-      // Only touch parts whose tint changed; there are thousands of them.
       const keys = new Set([...app._tinted.keys(), ...want.keys()]);
       const c = new THREE.Color();
       for (const key of keys) {
@@ -305,7 +274,6 @@ export function createApp(view) {
     },
   };
 
-  // Animate flashes and drop expired ones.
   view.onFrame((now) => {
     if (!app.flashes.size) return;
     for (const [k, f] of app.flashes) if (f.until <= now) app.flashes.delete(k);
