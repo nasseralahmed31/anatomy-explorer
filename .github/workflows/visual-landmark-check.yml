@@ -53,11 +53,11 @@ jobs:
               const app = window.anatomy;
               if (!app?.body) return { loaded: false, loading: document.querySelector('#loading')?.textContent ?? 'missing' };
               for (const id of ['skin', 'muscles', 'arteries', 'veins', 'nerves', 'organs']) {
-                Object.assign(app.layers[id], { visible: false, opacity: 0 });
+                app.body.groups[id].visible = false;
               }
-              Object.assign(app.layers.skeleton, { visible: true, opacity: 1 });
-              app.applyVisibility();
-              app.setLandmarksVisible(true);
+              app.body.groups.skeleton.visible = true;
+              app.body.landmarks.visible = true;
+              app.landmarksVisible = true;
               return {
                 loaded: true,
                 parts: app.body.parts.size,
