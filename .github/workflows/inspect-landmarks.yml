@@ -46,15 +46,6 @@ jobs:
           blender -b --factory-startup "$BLEND_FILE" \
             --python "$GITHUB_WORKSPACE/tools/inspect_landmarks.py"
           test -s "$GITHUB_WORKSPACE/output/landmarks-inspection.json"
-          python3 - <<'PY'
-          import json, os
-          p = os.path.join(os.environ["GITHUB_WORKSPACE"], "output", "landmarks-inspection.json")
-          data = json.load(open(p, encoding="utf-8"))
-          print("Objects in source:", data["object_count"])
-          print("Matching objects:", data["matched_count"])
-          for item in data["matches"]:
-              print("-", item["name"], "|", item["type"], "|", item["collections"])
-          PY
 
       - name: Verify deltoid tuberosity against humerus surface
         run: |
@@ -62,11 +53,12 @@ jobs:
             --python "$GITHUB_WORKSPACE/tools/verify_deltoid_tuberosity.py"
           test -s "$GITHUB_WORKSPACE/output/deltoid-tuberosity-verification.json"
 
-      - name: Export deltoid insertion footprint candidate
+      - name: Export deltoid insertion footprint JSON and GLB
         run: |
           blender -b --factory-startup "$BLEND_FILE" \
             --python "$GITHUB_WORKSPACE/tools/export_deltoid_insertion_candidate.py"
           test -s "$GITHUB_WORKSPACE/output/deltoid-insertion-candidate.json"
+          test -s "$GITHUB_WORKSPACE/output/deltoid-insertion-overlay.glb"
           python3 - <<'PY'
           import json, os
           p = os.path.join(os.environ["GITHUB_WORKSPACE"], "output", "deltoid-insertion-candidate.json")
@@ -77,13 +69,16 @@ jobs:
               v = item["validation"]
               assert v["vertex_count"] > 0 and v["triangle_count"] > 0
               assert v["median_distance_to_bone_mm"] <= 1.0, v
+              assert v["vertices_within_1mm"] == v["vertex_count"], v
               print(item["id"], v)
           PY
 
-      - name: Upload inspection and candidate data
+      - name: Upload inspection, JSON, and overlay GLB
         uses: actions/upload-artifact@v4
         with:
           name: zanatomy-landmarks-inspection
-          path: output/*.json
+          path: |
+            output/*.json
+            output/*.glb
           if-no-files-found: error
           retention-days: 14
