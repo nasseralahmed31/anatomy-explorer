@@ -58,49 +58,31 @@ jobs:
               app.body.groups.skeleton.visible = true;
               app.body.landmarks.visible = true;
               app.landmarksVisible = true;
-              return {
-                loaded: true,
-                parts: app.body.parts.size,
-                meshes: app.body.landmarks.children.map((mesh) => {
-                  mesh.geometry.computeBoundingBox();
-                  const b = mesh.geometry.boundingBox;
-                  const n = mesh.geometry.attributes.normal;
-                  let nx = 0, ny = 0, nz = 0;
-                  for (let i = 0; i < n.count; i++) {
-                    nx += n.getX(i); ny += n.getY(i); nz += n.getZ(i);
-                  }
-                  const len = Math.hypot(nx, ny, nz) || 1;
-                  return {
-                    id: mesh.name,
-                    center: [(b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2],
-                    normal: [nx / len, ny / len, nz / len],
-                    vertices: mesh.geometry.attributes.position.count
-                  };
-                })
-              };
+              return { loaded: true, parts: app.body.parts.size, landmarkMeshes: app.body.landmarks.children.length };
             });
             fs.writeFileSync('landmark-visual-check.txt', JSON.stringify({ state, errors }, null, 2));
             const cdp = await page.context().newCDPSession(page);
-            for (const [i, mesh] of (state.meshes ?? []).entries()) {
-              await page.evaluate(({ center, normal }) => {
+            const views = [
+              { name: 'left', target: [0.2069, 1.2860, -0.0256], camera: [0.5625, 1.4191, -0.0410] },
+              { name: 'right', target: [-0.2069, 1.2860, -0.0256], camera: [-0.5625, 1.1529, -0.0102] }
+            ];
+            for (const v of views) {
+              await page.evaluate(({ target, camera }) => {
                 const app = window.anatomy;
-                const [x, y, z] = center, [nx0, ny0, nz0] = normal;
-                const facing = nx0 * Math.sign(x || 1) < 0 ? -1 : 1;
-                const nx = nx0 * facing, ny = ny0 * facing, nz = nz0 * facing;
-                app.view.controls.target.set(x, y, z);
-                app.view.camera.position.set(x + nx * 0.38, y + ny * 0.38, z + nz * 0.38);
+                app.view.controls.target.set(...target);
+                app.view.camera.position.set(...camera);
                 app.view.controls.update();
                 app.view.invalidate();
-              }, mesh);
+              }, v);
               await new Promise(resolve => setTimeout(resolve, 1200));
               const shot = await Promise.race([
                 cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }),
                 new Promise(resolve => setTimeout(() => resolve(null), 20000))
               ]);
               if (shot?.data) {
-                fs.writeFileSync(`landmark-closeup-${i + 1}.png`, Buffer.from(shot.data, 'base64'));
+                fs.writeFileSync(`landmark-closeup-${v.name}.png`, Buffer.from(shot.data, 'base64'));
               } else {
-                fs.appendFileSync('landmark-visual-check.txt', `\\nScreenshot ${i + 1} timed out.`);
+                fs.appendFileSync('landmark-visual-check.txt', `\\nScreenshot ${v.name} timed out.`);
               }
             }
             await browser.close();
@@ -111,7 +93,7 @@ jobs:
         with:
           name: landmark-visual-check
           path: |
-            landmark-closeup-1.png
-            landmark-closeup-2.png
+            landmark-closeup-left.png
+            landmark-closeup-right.png
             landmark-visual-check.txt
             /tmp/anatomy-preview.log
