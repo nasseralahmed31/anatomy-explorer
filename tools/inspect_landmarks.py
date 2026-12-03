@@ -2,6 +2,7 @@ import bpy
 import json
 import os
 from pathlib import Path
+from mathutils import Vector
 
 KEYWORDS = (
     "deltoid", "tuberos", "acromion", "insertion", "epicondyle",
@@ -10,7 +11,7 @@ KEYWORDS = (
 )
 
 def world_bounds(obj):
-    corners = [obj.matrix_world @ corner for corner in obj.bound_box]
+    corners = [obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
     return {
         "min": [float(min(v[i] for v in corners)) for i in range(3)],
         "max": [float(max(v[i] for v in corners)) for i in range(3)]
@@ -19,8 +20,7 @@ def world_bounds(obj):
 results = []
 for obj in bpy.data.objects:
     name = obj.name
-    lowered = name.lower()
-    if not any(key in lowered for key in KEYWORDS):
+    if not any(key in name.lower() for key in KEYWORDS):
         continue
     results.append({
         "name": name,
