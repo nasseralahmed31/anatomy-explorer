@@ -8,9 +8,8 @@ import { registerModelName, slugify } from '../data/structures.js';
 THREE.BatchedMesh.prototype.computeBoundsTree = computeBatchedBoundsTree;
 THREE.BatchedMesh.prototype.disposeBoundsTree = disposeBatchedBoundsTree;
 THREE.BatchedMesh.prototype.raycast = acceleratedRaycast;
-THREE.Mesh.prototype.raycast = acceleratedRaycast; // the batched raycast tests each instance through a Mesh
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
-/** Outermost layer first; `order` drives render order so translucent outer layers draw after inner ones. */
 export const LAYERS = [
   { id: 'skin', name: 'Skin', swatch: '#c79377', order: 7 },
   { id: 'muscles', name: 'Muscles', swatch: '#962a29', order: 6 },
@@ -23,17 +22,12 @@ export const LAYERS = [
 
 export const partKey = (id, side) => (side > 0 ? `${id}:L` : side < 0 ? `${id}:R` : id);
 
-/** "Femur.l" → { id: 'femur', side: 1, name: 'Femur' } (Z-Anatomy marks the body's left/right with .l/.r). */
 function parseName(raw) {
   const m = raw.match(/^(.*)\.([lr])$/);
   const name = (m ? m[1] : raw).trim();
   return { id: slugify(name), side: m ? (m[2] === 'l' ? 1 : -1) : 0, name };
 }
 
-/**
- * Copy of a loaded primitive in plain float32 world space. The GLBs store quantized vertices
- * that rely on their node transform; BatchedMesh needs identical attribute layouts and no transforms.
- */
 function bakeGeometry(mesh) {
   const src = mesh.geometry;
   const n = src.attributes.position.count;
@@ -62,13 +56,6 @@ function bakeGeometry(mesh) {
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/`;
 
-/**
- * Loads the scanned anatomy model (Z-Anatomy / BodyParts3D), one GLB per layer, and packs it into
- * one BatchedMesh per (layer, tissue kind): a few dozen draw calls for ~2,500 parts.
- *
- * Resolves to { root, groups, batches, parts, P: { H }, dispose } where parts maps a key ("femur:L")
- * to { key, id, side, layer, items: [{ batch, instanceId }], box }.
- */
 export async function loadBody(onProgress = () => {}) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const progress = Object.fromEntries(LAYERS.map((l) => [l.id, { loaded: 0, total: 0 }]));
@@ -82,7 +69,6 @@ export async function loadBody(onProgress = () => {}) {
     onProgress(total ? loaded / total : 0);
   };
 
-  // 1. Load every layer into flat entries: { layer, kind, info, geo }.
   const loadLayer = async (layer) => {
     const gltf = await loader.loadAsync(`${MODEL_URL}${layer}.glb`, (e) => {
       progress[layer] = { loaded: e.loaded, total: e.total || e.loaded };
@@ -92,7 +78,6 @@ export async function loadBody(onProgress = () => {}) {
     gltf.scene.updateMatrixWorld(true);
     const entries = [];
     for (const node of gltf.scene.children) {
-      // GLTFLoader sanitises node names (drops the ".l"/".r"), so read the original from the JSON.
       const ref = gltf.parser.associations.get(node);
       const raw = ref?.nodes !== undefined ? json.nodes[ref.nodes].name : node.name;
       const info = parseName(raw);
@@ -108,9 +93,7 @@ export async function loadBody(onProgress = () => {}) {
   };
   const entries = (await Promise.all(LAYERS.map((l) => loadLayer(l.id)))).flat();
 
-  // 2. Stand the body on the floor, centred, about 1.75 m tall whatever the source units.
   const box = new THREE.Box3();
-  const tmp = new THREE.Box3();
   const ref = entries.some((e) => e.layer === 'skin') ? entries.filter((e) => e.layer === 'skin') : entries;
   for (const e of ref) {
     e.geo.computeBoundingBox();
@@ -122,7 +105,6 @@ export async function loadBody(onProgress = () => {}) {
   const toFloor = new THREE.Matrix4().makeScale(scale, scale, scale)
     .premultiply(new THREE.Matrix4().makeTranslation(-c.x * scale, -box.min.y * scale, -c.z * scale));
 
-  // 3. One BatchedMesh per (layer, kind).
   const root = new THREE.Group();
   root.name = 'body';
   const groups = {};
@@ -131,6 +113,50 @@ export async function loadBody(onProgress = () => {}) {
     groups[l.id].name = l.id;
     root.add(groups[l.id]);
   }
+
+  // Landmark JSON is already in the same glTF Y-up coordinate basis as the original GLBs.
+  // Apply the exact same centering and scale matrix so overlays remain attached to the bone.
+  const landmarks = new THREE.Group();
+  landmarks.name = 'anatomical-landmarks';
+  landmarks.visible = false;
+  try {
+    const response = await fetch(`${import.meta.env.BASE_URL}data/deltoid-insertion-candidate.json`);
+    if (!response.ok) throw new Error(`Landmark data unavailable: HTTP ${response.status}`);
+    const data = await response.json();
+    if (data.schema_version !== 1 || !Array.isArray(data.elements)) throw new Error('Unsupported landmark data schema');
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xff4b22,
+      roughness: 0.62,
+      metalness: 0,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+      depthWrite: false,
+    });
+    for (const item of data.elements) {
+      if (item.coordinate_space !== 'gltf_y_up_meters') continue;
+      const positions = new Float32Array(item.vertices.length * 3);
+      item.vertices.forEach((v, i) => {
+        const p = new THREE.Vector3(v[0], v[1], v[2]).applyMatrix4(toFloor);
+        positions.set([p.x, p.y, p.z], i * 3);
+      });
+      const indices = item.triangles.flat();
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = item.id;
+      mesh.userData = { landmarkId: item.id, side: item.side, targetBone: item.target_bone, validation: item.validation };
+      mesh.renderOrder = 20;
+      landmarks.add(mesh);
+    }
+  } catch (error) {
+    console.warn('Anatomical landmark overlay was not loaded:', error);
+  }
+  root.add(landmarks);
+
   const order = Object.fromEntries(LAYERS.map((l) => [l.id, l.order]));
   const buckets = new Map();
   for (const e of entries) {
@@ -154,7 +180,6 @@ export async function loadBody(onProgress = () => {}) {
     const batch = new THREE.BatchedMesh(list.length, verts, indices, makeMaterial(kind));
     batch.name = `${layer}/${kind}`;
     batch.renderOrder = order[layer] * 2 + 1;
-    // Only the outer silhouettes reach the floor shadow; inner layers would just make it costlier.
     batch.castShadow = layer === 'skin' || layer === 'muscles' || layer === 'skeleton';
     batch.userData = { layer, kind, alpha: kindAlpha(kind), keys: [], baseColors: [] };
 
@@ -165,10 +190,7 @@ export async function loadBody(onProgress = () => {}) {
       batch.setColorAt(instanceId, color);
       batch.userData.keys[instanceId] = key;
       batch.userData.baseColors[instanceId] = color.clone();
-
-      if (!parts.has(key)) {
-        parts.set(key, { key, id: e.info.id, side: e.info.side, layer, items: [], box: new THREE.Box3() });
-      }
+      if (!parts.has(key)) parts.set(key, { key, id: e.info.id, side: e.info.side, layer, items: [], box: new THREE.Box3() });
       const part = parts.get(key);
       part.items.push({ batch, instanceId });
       e.geo.computeBoundingBox();
@@ -176,25 +198,18 @@ export async function loadBody(onProgress = () => {}) {
       e.geo.dispose();
     }
     batch.computeBoundsTree();
-
-    // Depth-only copy drawn just before the batch when its layer is translucent, so only the nearest
-    // surface gets shaded. It shares the batch's buffers, which already hold world-space vertices.
     const prepass = new THREE.Mesh(batch.geometry, depthPrepassMaterial);
     prepass.renderOrder = order[layer] * 2;
     prepass.visible = false;
     prepass.raycast = () => {};
     prepass.frustumCulled = false;
     batch.userData.prepass = prepass;
-
     groups[layer].add(batch, prepass);
     batches.push(batch);
   }
 
   return {
-    root,
-    groups,
-    batches,
-    parts,
+    root, groups, batches, parts, landmarks,
     P: { H: size.y * scale },
     dispose() {
       for (const b of batches) {
@@ -202,6 +217,8 @@ export async function loadBody(onProgress = () => {}) {
         b.material.dispose();
         b.dispose();
       }
+      for (const child of landmarks.children) child.geometry.dispose();
+      landmarks.children[0]?.material?.dispose();
       root.removeFromParent();
     },
   };
