@@ -19,7 +19,7 @@ permissions:
 jobs:
   visual-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,15 +46,15 @@ jobs:
             page.on('pageerror', e => errors.push('PAGE: ' + e.message));
             page.on('console', m => { if (m.type() === 'error') errors.push('CONSOLE: ' + m.text()); });
             page.on('requestfailed', r => errors.push('REQUEST: ' + r.url() + ' ' + r.failure()?.errorText));
-            await page.goto('http://127.0.0.1:4173/anatomy-explorer/', { waitUntil: 'networkidle', timeout: 120000 });
-            await page.waitForTimeout(30000);
+            await page.goto('http://127.0.0.1:4173/anatomy-explorer/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+            await page.waitForTimeout(45000);
             const loading = await page.locator('#loading').innerText().catch(() => 'missing');
             const body = await page.evaluate(() => ({ loaded: !!window.anatomy?.body, parts: window.anatomy?.body?.parts?.size ?? 0, landmarkMeshes: window.anatomy?.body?.landmarks?.children?.length ?? 0 })).catch(() => ({}));
             await page.locator('#landmarks-toggle').click();
             await page.waitForTimeout(3000);
             // Avoid a stalled remote webfont blocking Playwright's screenshot capture.
             await page.addStyleTag({ content: '* { font-family: Arial, sans-serif !important; }' });
-            await page.screenshot({ path: 'landmark-visual-check.png', fullPage: false, timeout: 90000, animations: 'disabled' });
+            await page.screenshot({ path: 'landmark-visual-check.png', fullPage: false, timeout: 30000, animations: 'disabled' });
             require('fs').writeFileSync('landmark-visual-check.txt', JSON.stringify({ loading, body, errors }, null, 2));
             await browser.close();
           })().catch(e => { console.error(e); process.exit(1); });
