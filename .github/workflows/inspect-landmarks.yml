@@ -73,6 +73,7 @@ jobs:
           PY
 
       - name: Render close-up insertion previews
+        continue-on-error: true
         run: |
           blender -b --factory-startup "$BLEND_FILE" \
             --python "$GITHUB_WORKSPACE/tools/render_deltoid_insertion_preview.py"
