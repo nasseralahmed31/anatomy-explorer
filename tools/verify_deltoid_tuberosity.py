@@ -1,3 +1,4 @@
+# Geometric validation: compare original landmark mesh vertices to the humerus surface.
 import bpy
 import json
 import os
