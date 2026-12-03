@@ -61,29 +61,21 @@ jobs:
               return { loaded: true, parts: app.body.parts.size, landmarkMeshes: app.body.landmarks.children.length };
             });
             fs.writeFileSync('landmark-visual-check.txt', JSON.stringify({ state, errors }, null, 2));
-            const cdp = await page.context().newCDPSession(page);
             const views = [
-              { name: 'left', target: [0.2069, 1.2860, -0.0256], camera: [0.5625, 1.4191, -0.0410] },
-              { name: 'right', target: [-0.2069, 1.2860, -0.0256], camera: [-0.5625, 1.1529, -0.0102] }
+              { name: 'left', target: [0.2068, 1.2894, -0.0259], camera: [0.537, 1.472, -0.070] },
+              { name: 'right', target: [-0.2068, 1.2894, -0.0259], camera: [-0.537, 1.106, 0.018] }
             ];
             for (const v of views) {
-              await page.evaluate(({ target, camera }) => {
+              const dataUrl = await page.evaluate(({ target, camera }) => {
                 const app = window.anatomy;
                 app.view.controls.target.set(...target);
                 app.view.camera.position.set(...camera);
                 app.view.controls.update();
-                app.view.invalidate();
+                app.view.renderer.render(app.view.scene, app.view.camera);
+                return document.querySelector('#view').toDataURL('image/png');
               }, v);
-              await new Promise(resolve => setTimeout(resolve, 1200));
-              const shot = await Promise.race([
-                cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }),
-                new Promise(resolve => setTimeout(() => resolve(null), 20000))
-              ]);
-              if (shot?.data) {
-                fs.writeFileSync(`landmark-closeup-${v.name}.png`, Buffer.from(shot.data, 'base64'));
-              } else {
-                fs.appendFileSync('landmark-visual-check.txt', `\\nScreenshot ${v.name} timed out.`);
-              }
+              const base64 = dataUrl.split(',')[1];
+              fs.writeFileSync(`landmark-closeup-${v.name}.png`, Buffer.from(base64, 'base64'));
             }
             await browser.close();
           })().catch(e => { console.error(e); process.exit(1); });
