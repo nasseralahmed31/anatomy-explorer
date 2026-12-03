@@ -53,9 +53,10 @@ jobs:
               const app = window.anatomy;
               if (!app?.body) return { loaded: false, loading: document.querySelector('#loading')?.textContent ?? 'missing' };
               for (const id of ['skin', 'muscles', 'arteries', 'veins', 'nerves', 'organs']) {
-                app.setLayer(id, { visible: false, opacity: 0 });
+                Object.assign(app.layers[id], { visible: false, opacity: 0 });
               }
-              app.setLayer('skeleton', { visible: true, opacity: 1 });
+              Object.assign(app.layers.skeleton, { visible: true, opacity: 1 });
+              app.applyVisibility();
               app.setLandmarksVisible(true);
               return {
                 loaded: true,
@@ -89,7 +90,7 @@ jobs:
                 app.view.controls.update();
                 app.view.invalidate();
               }, mesh);
-              await page.waitForTimeout(1200);
+              await new Promise(resolve => setTimeout(resolve, 1200));
               const shot = await Promise.race([
                 cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }),
                 new Promise(resolve => setTimeout(() => resolve(null), 20000))
