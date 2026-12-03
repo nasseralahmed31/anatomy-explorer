@@ -66,7 +66,9 @@ export async function loadBody(onProgress = () => {}) {
       loaded += p.loaded;
       total += p.total;
     }
-    onProgress(total ? loaded / total : 0);
+    // Parallel GLB progress events can report inconsistent totals. Keep this phase below 100%.
+    // main.js marks completion after the 3D scene and shaders are ready.
+    onProgress(total ? Math.min(0.99, loaded / total) : 0);
   };
 
   const loadLayer = async (layer) => {
