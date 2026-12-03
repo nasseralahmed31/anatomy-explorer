@@ -60,11 +60,14 @@ def render_side(side, bone_name, patch_name):
     matrix = evaluated.matrix_world
     normal_matrix = matrix.to_3x3().inverted().transposed()
 
+    mesh.calc_loop_triangles()
     points = [matrix @ vertex.co for vertex in mesh.vertices]
     center = sum(points, Vector()) / max(1, len(points))
     normal = Vector()
-    for polygon in mesh.polygons:
-        normal += (normal_matrix @ polygon.normal).normalized() * polygon.area
+    for triangle in mesh.loop_triangles:
+        a, b, c = (points[index] for index in triangle.vertices)
+        face_normal = (b - a).cross(c - a)
+        normal += face_normal
     evaluated.to_mesh_clear()
 
     if normal.length < 1e-8:
