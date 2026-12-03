@@ -56,10 +56,17 @@ jobs:
               print("-", item["name"], "|", item["type"], "|", item["collections"])
           PY
 
+
+      - name: Verify deltoid tuberosity against humerus surface
+        run: |
+          blender -b --factory-startup "$BLEND_FILE" \
+            --python "$GITHUB_WORKSPACE/tools/verify_deltoid_tuberosity.py"
+          test -s "$GITHUB_WORKSPACE/output/deltoid-tuberosity-verification.json"
+
       - name: Upload inspection report
         uses: actions/upload-artifact@v4
         with:
           name: zanatomy-landmarks-inspection
-          path: output/landmarks-inspection.json
+          path: output/*.json
           if-no-files-found: error
           retention-days: 14
