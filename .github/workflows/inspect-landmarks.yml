@@ -1,6 +1,9 @@
 name: Inspect Z-Anatomy landmarks
 
 on:
+  push:
+    branches:
+      - landmarks-prototype
   workflow_dispatch:
 
 permissions:
