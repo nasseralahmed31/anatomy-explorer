@@ -1,4 +1,4 @@
-"""Export verified Z-Anatomy muscle insertion patches as JSON and aligned GLB."""
+"""Export deltoid insertion-area patches in the app's GLB coordinate space."""
 import json
 import os
 import bpy
@@ -40,14 +40,16 @@ def export_patch(name, side, humerus_name):
         if hit is None:
             raise RuntimeError(f"No nearest surface point for {name}")
         distances.append(float((point - hit[0]).length))
+    # Blender Z-up -> glTF Y-up, same basis conversion used by the source GLB exporter.
+    app_vertices = [[round(float(v.x), 7), round(float(v.z), 7), round(float(-v.y), 7)] for v in vertices]
     result = {
         "id": "deltoid-muscle-insertion-" + side,
         "display_name": "Deltoid muscle insertion footprint",
         "source_object": name,
         "side": side,
         "target_bone": humerus_name,
-        "coordinate_space": "zanatomy_world_meters",
-        "vertices": [[round(float(c), 7) for c in v] for v in vertices],
+        "coordinate_space": "gltf_y_up_meters",
+        "vertices": app_vertices,
         "triangles": [list(map(int, f)) for f in faces],
         "validation": {
             "vertex_count": len(vertices),
@@ -76,49 +78,6 @@ payload = {
 }
 with open(os.path.join(OUTDIR, "deltoid-insertion-candidate.json"), "w", encoding="utf-8") as f:
     json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
-
-# Build a standalone overlay GLB from the exact same world-space vertices.
-# Export with the same Blender-to-glTF Y-up conversion used for the anatomy GLBs.
-collection = bpy.data.collections.new("deltoid_insertion_overlay")
-bpy.context.scene.collection.children.link(collection)
-mat = bpy.data.materials.new("Deltoid insertion highlight")
-mat.diffuse_color = (1.0, 0.24, 0.035, 1.0)
-mat.use_nodes = True
-bsdf = mat.node_tree.nodes.get("Principled BSDF")
-if bsdf:
-    bsdf.inputs["Base Color"].default_value = (1.0, 0.12, 0.015, 1.0)
-    bsdf.inputs["Roughness"].default_value = 0.48
-
-overlay_objects = []
-for item in patches:
-    mesh = bpy.data.meshes.new(item["id"])
-    mesh.from_pydata(item["vertices"], [], item["triangles"])
-    mesh.materials.append(mat)
-    mesh.update()
-    for poly in mesh.polygons:
-        poly.use_smooth = True
-    obj = bpy.data.objects.new(item["id"], mesh)
-    collection.objects.link(obj)
-    overlay_objects.append(obj)
-
-bpy.ops.object.select_all(action="DESELECT")
-for obj in overlay_objects:
-    obj.select_set(True)
-bpy.context.view_layer.objects.active = overlay_objects[0]
-bpy.ops.export_scene.gltf(
-    filepath=os.path.join(OUTDIR, "deltoid-insertion-overlay.glb"),
-    export_format="GLB",
-    use_selection=True,
-    export_yup=True,
-    export_apply=False,
-    export_texcoords=False,
-    export_normals=True,
-    export_materials="EXPORT",
-    export_extras=False,
-    export_animations=False,
-    export_skins=False,
-    export_morph=False,
-)
 print("EXPORTED DELTOID INSERTION CANDIDATES")
 for p in patches:
     print(p["id"], p["validation"])
