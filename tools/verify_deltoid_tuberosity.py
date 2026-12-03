@@ -74,3 +74,5 @@ for marker in markers:
 out = Path(os.environ["GITHUB_WORKSPACE"]) / "output" / "deltoid-tuberosity-verification.json"
 out.write_text(json.dumps(result, indent=2), encoding="utf-8")
 print(json.dumps(result, indent=2))
+
+# Detailed coordinate and nearest-surface report.
