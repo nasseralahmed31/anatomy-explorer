@@ -54,7 +54,9 @@ jobs:
             await page.waitForTimeout(3000);
             // Avoid a stalled remote webfont blocking Playwright's screenshot capture.
             await page.addStyleTag({ content: '* { font-family: Arial, sans-serif !important; }' });
-            await page.screenshot({ path: 'landmark-visual-check.png', fullPage: false, timeout: 30000, animations: 'disabled' });
+            const cdp = await page.context().newCDPSession(page);
+            const shot = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+            require('fs').writeFileSync('landmark-visual-check.png', Buffer.from(shot.data, 'base64'));
             require('fs').writeFileSync('landmark-visual-check.txt', JSON.stringify({ loading, body, errors }, null, 2));
             await browser.close();
           })().catch(e => { console.error(e); process.exit(1); });
