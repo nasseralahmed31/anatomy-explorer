@@ -29,7 +29,7 @@ jobs:
       - run: npm ci
       - name: Install Chromium
         run: |
-          npm install --no-save playwright
+          npm install --no-save playwright pngjs
           npx playwright install --with-deps chromium
       - name: Build and launch preview
         run: |
@@ -66,18 +66,26 @@ jobs:
               { name: 'left', target: [0.2068, 1.2894, -0.0259], camera: [0.537, 1.472, -0.070] },
               { name: 'right', target: [-0.2068, 1.2894, -0.0259], camera: [-0.537, 1.106, 0.018] }
             ];
+            const { PNG } = require('pngjs');
             for (const v of views) {
-              const dataUrl = await page.evaluate(async ({ target, camera }) => {
+              await page.evaluate(async ({ target, camera }) => {
                 const app = window.anatomy;
                 app.view.controls.target.set(...target);
                 app.view.camera.position.set(...camera);
+                app.view.camera.lookAt(...target);
                 app.view.controls.update();
                 app.view.renderer.render(app.view.scene, app.view.camera);
                 await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-                return document.querySelector('#view').toDataURL('image/png');
               }, v);
-              const base64 = dataUrl.split(',')[1];
-              fs.writeFileSync(`landmark-closeup-${v.name}.png`, Buffer.from(base64, 'base64'));
+              const file = `landmark-closeup-${v.name}.png`;
+              await page.screenshot({ path: file, fullPage: false, animations: 'disabled' });
+              const png = PNG.sync.read(fs.readFileSync(file));
+              let visiblePixels = 0;
+              for (let i = 0; i < png.data.length; i += 4) {
+                if (png.data[i] > 18 || png.data[i + 1] > 18 || png.data[i + 2] > 18) visiblePixels++;
+              }
+              if (visiblePixels < 10000) throw new Error(`Screenshot ${file} appears blank: only ${visiblePixels} non-dark pixels.`);
+              console.log(`Captured ${file}: ${visiblePixels} non-dark pixels`);
             }
             await browser.close();
           })().catch(e => { console.error(e); process.exit(1); });
