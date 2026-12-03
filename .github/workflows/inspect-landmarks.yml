@@ -114,6 +114,24 @@ jobs:
           print("Rejected", report["rejected_count"], "patches:", report["rejection_reasons"])
           PY
 
+      - name: Publish bulk muscle attachment overlays to app data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin landmarks-prototype
+          git rebase origin/landmarks-prototype || {
+            git rebase --abort || true
+            git reset --hard origin/landmarks-prototype
+          }
+          python3 tools/merge_landmark_files.py --output public/data/landmarks.json output/muscle-attachment-candidates.json
+          git add public/data/landmarks.json
+          if git diff --cached --quiet; then
+            echo "Bulk muscle attachment overlays are already up to date."
+          else
+            git commit -m "Add bulk muscle attachment surface overlays"
+            git push origin HEAD:landmarks-prototype
+          fi
+
       - name: Upload inspection reports
         uses: actions/upload-artifact@v4
         with:
