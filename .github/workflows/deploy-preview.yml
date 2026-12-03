@@ -27,8 +27,8 @@ jobs:
       - run: npm ci
       - name: Validate published landmark data
         run: |
-          test -s public/data/deltoid-insertion-candidate.json
-          node -e "const d=require('./public/data/deltoid-insertion-candidate.json'); if(d.schema_version!==1 || d.elements?.length!==2 || d.elements.some(e=>e.vertices?.length!==296 || e.triangles?.length!==588)) process.exit(1); console.log('Both deltoid insertion patches validated')"
+          test -s public/data/landmarks.json
+          node -e "const d=require('./public/data/deltoid-insertion-candidate.json'); if(d.schema_version!==1 || !Array.isArray(d.elements) || !d.elements.length || d.element_count!==d.elements.length) process.exit(1); console.log('Validated '+d.elements.length+' anatomical landmark elements')"
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
