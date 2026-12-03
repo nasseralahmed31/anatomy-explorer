@@ -79,8 +79,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/data/deltoid-insertion-candidate.json
-          git commit -m "[skip ci] Publish verified deltoid insertion pilot data"
-          git push origin HEAD:landmarks-prototype
+          if git diff --cached --quiet; then
+            echo "Pilot data is already up to date; no commit is needed."
+          else
+            git commit -m "[skip ci] Publish verified deltoid insertion pilot data"
+            git push origin HEAD:landmarks-prototype
+          fi
 
       - name: Upload inspection reports
         uses: actions/upload-artifact@v4
