@@ -56,14 +56,31 @@ jobs:
               print("-", item["name"], "|", item["type"], "|", item["collections"])
           PY
 
-
       - name: Verify deltoid tuberosity against humerus surface
         run: |
           blender -b --factory-startup "$BLEND_FILE" \
             --python "$GITHUB_WORKSPACE/tools/verify_deltoid_tuberosity.py"
           test -s "$GITHUB_WORKSPACE/output/deltoid-tuberosity-verification.json"
 
-      - name: Upload inspection report
+      - name: Export deltoid insertion footprint candidate
+        run: |
+          blender -b --factory-startup "$BLEND_FILE" \
+            --python "$GITHUB_WORKSPACE/tools/export_deltoid_insertion_candidate.py"
+          test -s "$GITHUB_WORKSPACE/output/deltoid-insertion-candidate.json"
+          python3 - <<'PY'
+          import json, os
+          p = os.path.join(os.environ["GITHUB_WORKSPACE"], "output", "deltoid-insertion-candidate.json")
+          data = json.load(open(p, encoding="utf-8"))
+          assert data["schema_version"] == 1
+          assert len(data["elements"]) == 2
+          for item in data["elements"]:
+              v = item["validation"]
+              assert v["vertex_count"] > 0 and v["triangle_count"] > 0
+              assert v["median_distance_to_bone_mm"] <= 1.0, v
+              print(item["id"], v)
+          PY
+
+      - name: Upload inspection and candidate data
         uses: actions/upload-artifact@v4
         with:
           name: zanatomy-landmarks-inspection
