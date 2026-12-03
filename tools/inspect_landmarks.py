@@ -1,6 +1,5 @@
 import bpy
 import json
-import re
 from pathlib import Path
 
 KEYWORDS = (
@@ -12,8 +11,8 @@ KEYWORDS = (
 def world_bounds(obj):
     corners = [obj.matrix_world @ corner for corner in obj.bound_box]
     return {
-        "min": [min(v[i] for v in corners) for i in range(3)],
-        "max": [max(v[i] for i in range(3) for v in corners)]
+        "min": [float(min(v[i] for v in corners)) for i in range(3)],
+        "max": [float(max(v[i] for v in corners)) for i in range(3)]
     }
 
 results = []
@@ -41,6 +40,6 @@ output = {
     "matches": results
 }
 
-out_path = Path(bpy.path.abspath("//landmarks-inspection.json"))
+out_path = Path("/workspace/landmarks-inspection.json")
 out_path.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
 print(f"Landmark inspection: {len(results)} matches -> {out_path}")
