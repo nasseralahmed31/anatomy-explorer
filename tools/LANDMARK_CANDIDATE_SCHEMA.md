@@ -36,3 +36,10 @@ implemented, but visual placement has not yet been accepted as anatomically exac
 These are muscle insertion footprints. They are not automatically renamed as the
 deltoid tuberosity: the exact bony landmark boundary still requires separate
 anatomical confirmation.
+
+
+## Bulk muscle attachment overlay dataset (3 Dec 2026)
+
+The prototype branch now includes 662 exported muscle origin/insertion surface patches from the Z-Anatomy `2: Muscular insertions` collection in `public/data/landmarks.json`, in addition to the two deltoid pilot patches. The exporter checks each evaluated patch against its direct parent bone/cartilage mesh and includes a patch only when every vertex is within 3 mm of that target surface. In this run, 662 of 705 source patches passed; 43 were excluded.
+
+This proximity test is a geometric quality filter, not an independent anatomical validation of the named attachment footprint. The UI therefore labels the overlay as experimental. The original GLB anatomy assets are unchanged. The overlay toggle displays the imported patches together; this dataset is limited to muscle attachment patches and does not yet represent every named bony, joint, neurovascular, or visceral landmark in Z-Anatomy.
