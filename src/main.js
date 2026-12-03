@@ -41,6 +41,7 @@ const loading = document.getElementById('loading');
 app.setAllLayers(PRESETS['All layers']);
 app.loadBody((f) => { loading.textContent = `Loading anatomy model… ${Math.round(f * 100)}%`; })
   .then(async () => {
+    loading.textContent = 'Preparing 3D scene…';
     const { batches } = app.body;
     const t0 = performance.now();
     for (const clip of [false, true]) {
@@ -61,6 +62,7 @@ app.loadBody((f) => { loading.textContent = `Loading anatomy model… ${Math.rou
     app.applyVisibility();
     view.setView('reset');
     await share.start();
+    loading.textContent = 'Ready';
     loading.classList.add('done');
   })
   .catch((err) => {
