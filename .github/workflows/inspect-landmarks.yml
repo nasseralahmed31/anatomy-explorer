@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   inspect:
@@ -18,6 +18,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: landmarks-prototype
+          persist-credentials: true
 
       - name: Install Blender and unzip
         run: |
@@ -35,30 +36,27 @@ jobs:
           BLEND_FILE="$(find /tmp/zanatomy-source -type f -name 'Startup.blend' -print -quit)"
           if [ -z "$BLEND_FILE" ]; then
             echo "Startup.blend was not found in the source archive."
-            find /tmp/zanatomy-source -maxdepth 3 -type f | head -50
             exit 1
           fi
           echo "BLEND_FILE=$BLEND_FILE" >> "$GITHUB_ENV"
-          echo "Found source: $BLEND_FILE"
 
-      - name: Inspect anatomical landmark objects
+      - name: Inspect source landmark objects
         run: |
           blender -b --factory-startup "$BLEND_FILE" \
             --python "$GITHUB_WORKSPACE/tools/inspect_landmarks.py"
           test -s "$GITHUB_WORKSPACE/output/landmarks-inspection.json"
 
-      - name: Verify deltoid tuberosity against humerus surface
+      - name: Verify deltoid tuberosity and insertion geometry
         run: |
           blender -b --factory-startup "$BLEND_FILE" \
             --python "$GITHUB_WORKSPACE/tools/verify_deltoid_tuberosity.py"
           test -s "$GITHUB_WORKSPACE/output/deltoid-tuberosity-verification.json"
 
-      - name: Export deltoid insertion footprint JSON and GLB
+      - name: Export deltoid insertion candidate JSON
         run: |
           blender -b --factory-startup "$BLEND_FILE" \
             --python "$GITHUB_WORKSPACE/tools/export_deltoid_insertion_candidate.py"
           test -s "$GITHUB_WORKSPACE/output/deltoid-insertion-candidate.json"
-          test -s "$GITHUB_WORKSPACE/output/deltoid-insertion-overlay.glb"
           python3 - <<'PY'
           import json, os
           p = os.path.join(os.environ["GITHUB_WORKSPACE"], "output", "deltoid-insertion-candidate.json")
@@ -67,18 +65,27 @@ jobs:
           assert len(data["elements"]) == 2
           for item in data["elements"]:
               v = item["validation"]
+              assert item["coordinate_space"] == "gltf_y_up_meters"
               assert v["vertex_count"] > 0 and v["triangle_count"] > 0
               assert v["median_distance_to_bone_mm"] <= 1.0, v
               assert v["vertices_within_1mm"] == v["vertex_count"], v
               print(item["id"], v)
           PY
 
-      - name: Upload inspection, JSON, and overlay GLB
+      - name: Publish pilot data to app
+        run: |
+          mkdir -p public/data
+          cp output/deltoid-insertion-candidate.json public/data/deltoid-insertion-candidate.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data/deltoid-insertion-candidate.json
+          git commit -m "[skip ci] Publish verified deltoid insertion pilot data"
+          git push origin HEAD:landmarks-prototype
+
+      - name: Upload inspection reports
         uses: actions/upload-artifact@v4
         with:
           name: zanatomy-landmarks-inspection
-          path: |
-            output/*.json
-            output/*.glb
+          path: output/*.json
           if-no-files-found: error
           retention-days: 14
