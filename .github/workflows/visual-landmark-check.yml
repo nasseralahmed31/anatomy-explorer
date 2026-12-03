@@ -19,6 +19,7 @@ permissions:
 jobs:
   visual-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,7 +52,9 @@ jobs:
             const body = await page.evaluate(() => ({ loaded: !!window.anatomy?.body, parts: window.anatomy?.body?.parts?.size ?? 0, landmarkMeshes: window.anatomy?.body?.landmarks?.children?.length ?? 0 })).catch(() => ({}));
             await page.locator('#landmarks-toggle').click();
             await page.waitForTimeout(3000);
-            await page.screenshot({ path: 'landmark-visual-check.png', fullPage: false });
+            // Avoid a stalled remote webfont blocking Playwright's screenshot capture.
+            await page.addStyleTag({ content: '* { font-family: Arial, sans-serif !important; }' });
+            await page.screenshot({ path: 'landmark-visual-check.png', fullPage: false, timeout: 90000, animations: 'disabled' });
             require('fs').writeFileSync('landmark-visual-check.txt', JSON.stringify({ loading, body, errors }, null, 2));
             await browser.close();
           })().catch(e => { console.error(e); process.exit(1); });
