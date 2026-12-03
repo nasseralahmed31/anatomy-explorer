@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: inspect-landmarks-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   inspect:
     runs-on: ubuntu-24.04
@@ -72,20 +76,18 @@ jobs:
               print(item["id"], v)
           PY
 
-      - name: Render close-up insertion previews
-        continue-on-error: true
-        run: |
-          blender -b --factory-startup "$BLEND_FILE" \
-            --python "$GITHUB_WORKSPACE/tools/render_deltoid_insertion_preview.py"
-          test -s "$GITHUB_WORKSPACE/output/deltoid-insertion-left.png"
-          test -s "$GITHUB_WORKSPACE/output/deltoid-insertion-right.png"
-
       - name: Publish pilot data to app
         run: |
           mkdir -p public/data
           python3 tools/merge_landmark_files.py --output public/data/landmarks.json output/deltoid-insertion-candidate.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin landmarks-prototype
+          git rebase origin/landmarks-prototype || {
+            git rebase --abort || true
+            git reset --hard origin/landmarks-prototype
+            python3 tools/merge_landmark_files.py --output public/data/landmarks.json output/deltoid-insertion-candidate.json
+          }
           git add public/data/landmarks.json
           if git diff --cached --quiet; then
             echo "Pilot data is already up to date; no commit is needed."
@@ -100,6 +102,5 @@ jobs:
           name: zanatomy-landmarks-inspection
           path: |
             output/*.json
-            output/*.png
           if-no-files-found: error
           retention-days: 14
