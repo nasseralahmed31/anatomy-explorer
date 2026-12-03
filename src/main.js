@@ -29,12 +29,18 @@ const root = document.getElementById('app');
 document.getElementById('sidebar-toggle').addEventListener('click', () => root.classList.toggle('collapsed'));
 if (window.innerWidth < 760) root.classList.add('collapsed');
 
+const landmarkToggle = document.getElementById('landmarks-toggle');
+landmarkToggle.addEventListener('click', () => {
+  const visible = !app.landmarksVisible;
+  app.setLandmarksVisible(visible);
+  landmarkToggle.textContent = visible ? 'Hide deltoid insertion areas' : 'Show deltoid insertion areas';
+  landmarkToggle.setAttribute('aria-pressed', String(visible));
+});
+
 const loading = document.getElementById('loading');
 app.setAllLayers(PRESETS['All layers']);
 app.loadBody((f) => { loading.textContent = `Loading anatomy model… ${Math.round(f * 100)}%`; })
   .then(async () => {
-    // Compile every material in its opaque and translucent variants, with and without the
-    // cross-section clip plane, now rather than mid-interaction.
     const { batches } = app.body;
     const t0 = performance.now();
     for (const clip of [false, true]) {
@@ -46,8 +52,6 @@ app.loadBody((f) => { loading.textContent = `Loading anatomy model… ${Math.rou
           b.material.needsUpdate = true;
         }
         await view.renderer.compileAsync(view.scene, view.camera);
-        // Some GPU drivers only finish a shader at its first real draw, and compileAsync skips the
-        // shadow pass entirely, so draw each variant once behind the loading screen.
         view.renderer.shadowMap.needsUpdate = true;
         view.renderer.render(view.scene, view.camera);
       }
@@ -64,4 +68,4 @@ app.loadBody((f) => { loading.textContent = `Loading anatomy model… ${Math.rou
     loading.textContent = 'Could not load the anatomy model.';
   });
 
-window.anatomy = app; // handy for poking around in devtools
+window.anatomy = app;
